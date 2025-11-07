@@ -3,6 +3,28 @@ import Link from "next/link"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 
+function CartIcon() {
+  const [cartCount, setCartCount] = useState(0)
+  useEffect(() => {
+    fetch("/api/cart", { cache: "no-store" })
+      .then(r => r.json())
+      .then(d => d.success && setCartCount(d.data.items?.length || 0))
+      .catch(() => {})
+    const interval = setInterval(() => {
+      fetch("/api/cart", { cache: "no-store" })
+        .then(r => r.json())
+        .then(d => d.success && setCartCount(d.data.items?.length || 0))
+        .catch(() => {})
+    }, 5000)
+    return () => clearInterval(interval)
+  }, [])
+  return cartCount > 0 ? (
+    <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
+      {cartCount}
+    </span>
+  ) : null
+}
+
 type MeUser = { id: string; name: string; email: string; role: "user" | "owner" } | null
 
 export default function Header() {
@@ -56,14 +78,14 @@ export default function Header() {
       <div className="container mx-auto px-4 py-4 flex items-center justify-between">
         <Link href="/" className="flex items-center gap-2">
           <div className="w-8 h-8 bg-secondary rounded-full flex items-center justify-center">
-            <span className="text-white text-sm font-bold">HD</span>
+            <span className="text-white text-sm font-bold">BI</span>
           </div>
-          <span className="font-bold text-secondary">highway delite</span>
+          <span className="font-bold text-secondary">buyIT</span>
         </Link>
         <div className="flex-1 hidden md:flex items-center justify-center mx-4">
           <input
             type="text"
-            placeholder="Search experiences"
+            placeholder="Search products"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') runSearch() }}
@@ -76,8 +98,12 @@ export default function Header() {
           </button>
           {me ? (
             <div className="flex items-center gap-3">
+              <Link href="/cart" className="px-4 py-2 border rounded hover:bg-gray-50 relative">
+                Cart
+                <CartIcon />
+              </Link>
               <Link href="/my-bookings" className="px-4 py-2 border rounded hover:bg-gray-50">
-                My bookings
+                My Orders
               </Link>
               {me.role === "owner" && (
                 <Link href="/manage-experiences" className="px-4 py-2 border rounded hover:bg-gray-50">Manage</Link>
@@ -117,7 +143,7 @@ export default function Header() {
           <div className="container mx-auto px-4 py-3 space-y-3">
             <input
               type="text"
-              placeholder="Search experiences"
+              placeholder="Search products"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') runSearch() }}
@@ -128,11 +154,15 @@ export default function Header() {
             </button>
             {me ? (
               <div className="flex flex-col gap-2">
-                <Link href="/my-bookings" className="px-4 py-2 border rounded hover:bg-gray-50">
-                  My bookings
+                <Link href="/cart" className="px-4 py-2 border rounded hover:bg-gray-50 relative" onClick={() => setMobileOpen(false)}>
+                  Cart
+                  <CartIcon />
+                </Link>
+                <Link href="/my-bookings" className="px-4 py-2 border rounded hover:bg-gray-50" onClick={() => setMobileOpen(false)}>
+                  My Orders
                 </Link>
                 {me.role === 'owner' && (
-                  <Link href="/manage-experiences" className="px-4 py-2 border rounded hover:bg-gray-50">Manage</Link>
+                  <Link href="/manage-experiences" className="px-4 py-2 border rounded hover:bg-gray-50" onClick={() => setMobileOpen(false)}>Manage</Link>
                 )}
                 <span className="text-sm">Hi, {me.name}</span>
                 <button

@@ -4,7 +4,7 @@ export async function POST(request: Request) {
   try {
     const { amount, currency = "INR", receipt } = await request.json()
     const keyId = process.env.RAZORPAY_KEY_ID || ""
-    const keySecret = process.env.RAZORPAY_KEY_SECRET || ""
+    const keySecret = process.env.RAZORPAY_SECRET_KEY || ""
     if (!keyId || !keySecret) {
       return Response.json({ success: false, error: "Razorpay keys not configured" }, { status: 500 })
     }

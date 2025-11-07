@@ -1,26 +1,22 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useRouter } from "next/navigation"
 import Header from "@/components/header"
 import RouteLoader from "@/components/route-loader"
 
-interface Experience {
-  id: string | number
-  title: string
-  price: number
+type CartItem = {
+  id: string
+  productId: string
+  productName: string
+  productImage: string
+  productPrice: number
+  quantity: number
 }
 
 export default function CheckoutPage() {
   const router = useRouter()
-  const searchParams = useSearchParams()
-
-  const experienceId = (searchParams.get("experienceId") || "1")
-  const date = searchParams.get("date") || ""
-  const time = searchParams.get("time") || ""
-  const quantity = Number.parseInt(searchParams.get("quantity") || "1")
-
-  const [experience, setExperience] = useState<Experience | null>(null)
+  const [cartItems, setCartItems] = useState<CartItem[]>([])
   const [userName, setUserName] = useState("")
   const [userEmail, setUserEmail] = useState("")
   const [promoCode, setPromoCode] = useState("")
@@ -28,17 +24,22 @@ export default function CheckoutPage() {
   const [agreed, setAgreed] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
+  const [showReceipt, setShowReceipt] = useState(false)
+  const [receipt, setReceipt] = useState<any>(null)
 
   useEffect(() => {
-    const fetchExperience = async () => {
+    const fetchCart = async () => {
       try {
-        const res = await fetch(`/api/experiences/${experienceId}`)
+        const res = await fetch("/api/cart", { cache: "no-store" })
         const data = await res.json()
         if (data.success) {
-          setExperience(data.data)
+          setCartItems(data.data.items || [])
+          if (data.data.items.length === 0) {
+            router.push("/cart")
+          }
         }
       } catch {
-        console.error("Failed to fetch experience")
+        console.error("Failed to fetch cart")
       }
     }
     const fetchMe = async () => {
@@ -56,15 +57,15 @@ export default function CheckoutPage() {
       }
     }
 
-    fetchExperience()
+    fetchCart()
     fetchMe()
-  }, [experienceId])
+  }, [router])
 
-  if (!experience) {
+  if (cartItems.length === 0) {
     return <RouteLoader force />
   }
 
-  const subtotal = experience.price * quantity
+  const subtotal = cartItems.reduce((sum, item) => sum + (item.productPrice * item.quantity), 0)
   const taxes = Math.round(subtotal * 0.06)
   const total = subtotal + taxes - discount
 
@@ -88,7 +89,7 @@ export default function CheckoutPage() {
   }
 
   const handlePayment = async () => {
-    if (!agreed) {
+    if (!agreed || !userName || !userEmail) {
       setError("Please fill all fields and agree to terms")
       return
     }
@@ -99,7 +100,7 @@ export default function CheckoutPage() {
       const orderRes = await fetch("/api/payments/razorpay/order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: total * 100, currency: "INR", receipt: `exp_${String(experienceId).slice(0,10)}_${Date.now().toString().slice(-6)}` }),
+        body: JSON.stringify({ amount: total * 100, currency: "INR", receipt: `cart_${Date.now().toString().slice(-6)}` }),
       })
       const orderData = await orderRes.json()
       if (!orderRes.ok || !orderData.success) {
@@ -124,8 +125,8 @@ export default function CheckoutPage() {
         key: orderData.data.keyId,
         amount: orderData.data.amount,
         currency: orderData.data.currency,
-        name: "BookIt",
-        description: experience.title,
+        name: "buyIT",
+        description: `Order for ${cartItems.length} item(s)`,
         order_id: orderData.data.orderId,
         prefill: { name: userName, email: userEmail },
         theme: { color: "#fcd34d" },
@@ -144,25 +145,22 @@ export default function CheckoutPage() {
               return
             }
 
-            // 5) Create booking after successful payment
-            const res = await fetch("/api/bookings", {
+            // 5) Create order after successful payment
+            const res = await fetch("/api/checkout", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                experienceId,
-                date,
-                time,
-                quantity,
-                subtotal,
-                taxes,
-                discount,
+                cartItems,
+                name: userName,
+                email: userEmail,
               }),
             })
             const data = await res.json()
             if (data.success) {
-              router.push(`/result?bookingId=${data.data.id}&experience=${experience.title}&date=${date}&time=${time}`)
+              setReceipt(data.data)
+              setShowReceipt(true)
             } else {
-              setError(data.error || "Booking failed")
+              setError(data.error || "Order failed")
             }
           } catch (e: any) {
             setError(e?.message || "Payment failed")
@@ -257,23 +255,14 @@ export default function CheckoutPage() {
 
           <div className="lg:col-span-1">
             <div className="bg-gray-100 border border-border rounded-lg p-4 md:p-6 lg:sticky lg:top-8 mt-6 lg:mt-0">
-              <div className="space-y-3 mb-6 pb-6 border-b border-border">
-                <div className="flex justify-between">
-                  <span className="text-muted">Experience</span>
-                  <span className="font-semibold">{experience.title}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted">Date</span>
-                  <span className="font-semibold">{date}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted">Time</span>
-                  <span className="font-semibold">{time}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted">Qty</span>
-                  <span className="font-semibold">{quantity}</span>
-                </div>
+              <h3 className="font-semibold mb-4">Order Summary</h3>
+              <div className="space-y-2 mb-4 pb-4 border-b border-border">
+                {cartItems.map((item) => (
+                  <div key={item.id} className="flex justify-between text-sm">
+                    <span className="text-muted">{item.productName} x{item.quantity}</span>
+                    <span className="font-semibold">₹{item.productPrice * item.quantity}</span>
+                  </div>
+                ))}
               </div>
 
               <div className="space-y-2 mb-6 pb-6 border-b border-border">
@@ -309,6 +298,64 @@ export default function CheckoutPage() {
           </div>
         </div>
       </div>
+
+      {showReceipt && receipt && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg p-6 max-w-md w-full max-h-[90vh] overflow-y-auto">
+            <div className="text-center mb-6">
+              <div className="w-16 h-16 bg-green-500 rounded-full flex items-center justify-center mx-auto mb-4">
+                <span className="text-3xl text-white">✓</span>
+              </div>
+              <h2 className="text-2xl font-bold mb-2">Order Confirmed!</h2>
+              <p className="text-muted">Order Reference: {receipt.orderRef}</p>
+            </div>
+
+            <div className="space-y-3 mb-6 pb-6 border-b">
+              {receipt.items.map((item: any, idx: number) => (
+                <div key={idx} className="flex justify-between text-sm">
+                  <span>{item.productName} x{item.quantity}</span>
+                  <span>₹{item.productPrice * item.quantity}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="space-y-2 mb-6">
+              <div className="flex justify-between">
+                <span className="text-muted">Subtotal</span>
+                <span>₹{receipt.subtotal}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted">Taxes</span>
+                <span>₹{receipt.taxes}</span>
+              </div>
+              {receipt.discount > 0 && (
+                <div className="flex justify-between text-green-600">
+                  <span>Discount</span>
+                  <span>-₹{receipt.discount}</span>
+                </div>
+              )}
+              <div className="flex justify-between font-bold text-lg pt-2 border-t">
+                <span>Total</span>
+                <span>₹{receipt.total}</span>
+              </div>
+            </div>
+
+            <div className="text-sm text-muted mb-4">
+              <p>Order Date: {new Date(receipt.timestamp).toLocaleString()}</p>
+            </div>
+
+            <button
+              onClick={() => {
+                setShowReceipt(false)
+                router.push("/")
+              }}
+              className="w-full bg-primary text-secondary py-3 rounded-lg font-semibold hover:bg-primary-dark transition"
+            >
+              Continue Shopping
+            </button>
+          </div>
+        </div>
+      )}
     </main>
   )
 }

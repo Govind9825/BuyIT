@@ -7,8 +7,8 @@ import RouteLoader from "@/components/route-loader"
 const geistSans = Geist({ subsets: ["latin"] })
 
 export const metadata: Metadata = {
-  title: "BookIt - Experience Booking",
-  description: "Book amazing travel experiences",
+  title: "buyIT - E-Commerce Shopping Cart",
+  description: "Shop amazing products with easy checkout",
 }
 
 export default function RootLayout({

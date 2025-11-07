@@ -3,37 +3,29 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Header from "@/components/header";
 
-type Experience = {
+type Product = {
   _id?: string;
-  id?: number;
-  title: string;
+  id?: string;
+  name: string;
   description: string;
   image: string;
   price: number;
-  location: string;
-  about: string;
-  dates: string[];
-  slots: { time: string; available: number }[];
+  category?: string;
+  stock?: number;
 };
 
-export default function ManageExperiencesPage() {
+export default function ManageProductsPage() {
   const router = useRouter();
-  const [items, setItems] = useState<Experience[]>([]);
+  const [items, setItems] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState<Experience>({
-    title: "",
+  const [form, setForm] = useState<Product>({
+    name: "",
     description: "",
     image: "",
     price: 0,
-    location: "",
-    about: "",
-    dates: [],
-    slots: [],
+    category: "",
+    stock: 100,
   });
-  const [dateInput, setDateInput] = useState<string>("");
-  const [seats0700, setSeats0700] = useState<number>(4);
-  const [seats0900, setSeats0900] = useState<number>(4);
-  const [seats1100, setSeats1100] = useState<number>(4);
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,7 +37,7 @@ export default function ManageExperiencesPage() {
         router.push("/sign-in");
         return;
       }
-      const res = await fetch("/api/experiences", { cache: "no-store" });
+      const res = await fetch("/api/products", { cache: "no-store" });
       const data = await res.json();
       if (data.success) setItems(data.data);
       setLoading(false);
@@ -53,43 +45,21 @@ export default function ManageExperiencesPage() {
   }, [router]);
 
   function resetForm() {
-    setForm({ title: "", description: "", image: "", price: 0, location: "", about: "", dates: [], slots: [] });
+    setForm({ name: "", description: "", image: "", price: 0, category: "", stock: 100 });
     setEditingIdx(null);
-    setDateInput("");
-    setSeats0700(4); setSeats0900(4); setSeats1100(4);
-  }
-
-  function addDate() {
-    if (!dateInput) return;
-    const d = new Date(dateInput);
-    if (isNaN(d.getTime())) return;
-    const label = d.toLocaleDateString("en-US", { month: "short", day: "2-digit" }).replace(",", "");
-    if (!form.dates.includes(label)) {
-      setForm({ ...form, dates: [...form.dates, label] });
-    }
-    setDateInput("");
-  }
-
-  function removeDate(label: string) {
-    setForm({ ...form, dates: form.dates.filter((x) => x !== label) });
   }
 
   async function save() {
     setError(null);
     const payload = { ...form };
-    // Build slots from selected dates and seat inputs
-    const times = [
-      { time: "07:00 am", available: seats0700 },
-      { time: "09:00 am", available: seats0900 },
-      { time: "11:00 am", available: seats1100 },
-    ];
-    payload.slots = payload.dates.flatMap((date) =>
-      times.map((t) => ({ date, time: t.time, available: Number(t.available) || 0 })),
-    );
+    if (!payload.name || !payload.description || !payload.image || payload.price <= 0) {
+      setError("Please fill all required fields");
+      return;
+    }
 
     const method = editingIdx === null ? "POST" : "PUT";
     const id = (form as any)._id || (form as any).id;
-    const url = editingIdx === null ? "/api/experiences" : `/api/experiences/${id}`;
+    const url = editingIdx === null ? "/api/products" : `/api/products/${id}`;
     const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -97,16 +67,16 @@ export default function ManageExperiencesPage() {
       return;
     }
     // refresh list
-    const list = await fetch("/api/experiences", { cache: "no-store" }).then((r) => r.json());
+    const list = await fetch("/api/products", { cache: "no-store" }).then((r) => r.json());
     setItems(list.data || []);
     resetForm();
   }
 
   async function remove(idx: number) {
     const id = (items[idx] as any)._id || items[idx].id;
-    const res = await fetch(`/api/experiences/${id}`, { method: "DELETE" });
+    const res = await fetch(`/api/products/${id}`, { method: "DELETE" });
     if (res.ok) {
-      const list = await fetch("/api/experiences", { cache: "no-store" }).then((r) => r.json());
+      const list = await fetch("/api/products", { cache: "no-store" }).then((r) => r.json());
       setItems(list.data || []);
     }
   }
@@ -117,61 +87,56 @@ export default function ManageExperiencesPage() {
     <main className="min-h-screen bg-background">
       <Header />
       <div className="container mx-auto px-4 py-8">
-        <h1 className="text-2xl font-semibold mb-6">Manage experiences</h1>
+        <h1 className="text-2xl font-semibold mb-6">Manage Products</h1>
         {error && <div className="mb-4 p-3 bg-red-100 text-red-700 rounded">{error}</div>}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-1">
             <div className="bg-white border rounded p-4 space-y-3">
-              <input placeholder="Title" className="w-full border rounded px-3 py-2" value={form.title}
-                     onChange={(e) => setForm({ ...form, title: e.target.value })} />
-              <input placeholder="Image URL" className="w-full border rounded px-3 py-2" value={form.image}
-                     onChange={(e) => setForm({ ...form, image: e.target.value })} />
-              <input placeholder="Location" className="w-full border rounded px-3 py-2" value={form.location}
-                     onChange={(e) => setForm({ ...form, location: e.target.value })} />
-              <input placeholder="Price" type="number" className="w-full border rounded px-3 py-2" value={form.price}
-                     onChange={(e) => setForm({ ...form, price: Number(e.target.value) })} />
-              <textarea placeholder="Description" className="w-full border rounded px-3 py-2" value={form.description}
-                        onChange={(e) => setForm({ ...form, description: e.target.value })} />
-              <textarea placeholder="About" className="w-full border rounded px-3 py-2" value={form.about}
-                        onChange={(e) => setForm({ ...form, about: e.target.value })} />
-              <div>
-                <label className="block text-sm mb-1">Add date</label>
-                <div className="flex gap-2">
-                  <input type="date" value={dateInput} onChange={(e) => setDateInput(e.target.value)} className="w-full border rounded px-3 py-2" />
-                  <button type="button" onClick={addDate} className="px-3 py-2 border rounded">Add</button>
-                </div>
-                {form.dates.length > 0 && (
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    {form.dates.map((d) => (
-                      <span key={d} className="px-2 py-1 bg-gray-100 border rounded text-sm flex items-center gap-2">
-                        {d}
-                        <button type="button" onClick={() => removeDate(d)} className="text-red-600">×</button>
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div>
-                <label className="block text-sm mb-1">Seats per time</label>
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm">07:00</span>
-                    <input type="number" min={0} className="w-full border rounded px-2 py-1" value={seats0700} onChange={(e) => setSeats0700(Number(e.target.value))} />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm">09:00</span>
-                    <input type="number" min={0} className="w-full border rounded px-2 py-1" value={seats0900} onChange={(e) => setSeats0900(Number(e.target.value))} />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm">11:00</span>
-                    <input type="number" min={0} className="w-full border rounded px-2 py-1" value={seats1100} onChange={(e) => setSeats1100(Number(e.target.value))} />
-                  </div>
-                </div>
-              </div>
+              <input 
+                placeholder="Product Name *" 
+                className="w-full border rounded px-3 py-2" 
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })} 
+              />
+              <input 
+                placeholder="Image URL *" 
+                className="w-full border rounded px-3 py-2" 
+                value={form.image}
+                onChange={(e) => setForm({ ...form, image: e.target.value })} 
+              />
+              <input 
+                placeholder="Category (e.g., Electronics, Fashion)" 
+                className="w-full border rounded px-3 py-2" 
+                value={form.category || ""}
+                onChange={(e) => setForm({ ...form, category: e.target.value })} 
+              />
+              <input 
+                placeholder="Price *" 
+                type="number" 
+                min="0"
+                className="w-full border rounded px-3 py-2" 
+                value={form.price}
+                onChange={(e) => setForm({ ...form, price: Number(e.target.value) })} 
+              />
+              <input 
+                placeholder="Stock Quantity" 
+                type="number" 
+                min="0"
+                className="w-full border rounded px-3 py-2" 
+                value={form.stock || 100}
+                onChange={(e) => setForm({ ...form, stock: Number(e.target.value) })} 
+              />
+              <textarea 
+                placeholder="Description *" 
+                rows={4}
+                className="w-full border rounded px-3 py-2" 
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })} 
+              />
               <div className="flex gap-2">
                 <button onClick={save} className="bg-black text-white px-4 py-2 rounded">
-                  {editingIdx === null ? "Add" : "Save"}
+                  {editingIdx === null ? "Add Product" : "Save Changes"}
                 </button>
                 {editingIdx !== null && (
                   <button onClick={resetForm} className="px-4 py-2 border rounded">Cancel</button>
@@ -183,13 +148,44 @@ export default function ManageExperiencesPage() {
           <div className="lg:col-span-2">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {items.map((it, idx) => (
-                <div key={idx} className="border rounded p-4 space-y-1">
-                  <div className="font-semibold">{it.title}</div>
-                  <div className="text-sm text-gray-600">{it.location} • ₹{it.price}</div>
-                  <div className="text-sm line-clamp-2">{it.description}</div>
+                <div key={idx} className="border rounded p-4 space-y-2">
+                  <div className="font-semibold text-lg">{it.name}</div>
+                  {it.category && (
+                    <div className="text-xs bg-gray-200 text-gray-700 px-2 py-1 rounded inline-block">
+                      {it.category}
+                    </div>
+                  )}
+                  <div className="text-sm text-gray-600">₹{it.price} {it.stock !== undefined && `• Stock: ${it.stock}`}</div>
+                  <div className="text-sm line-clamp-2 text-gray-700">{it.description}</div>
                   <div className="flex gap-2 pt-2">
-                    <button onClick={() => { setEditingIdx(idx + 1); setForm(it as any); }} className="px-3 py-1 border rounded">Edit</button>
-                    <button onClick={() => remove(idx)} className="px-3 py-1 border rounded text-red-600">Delete</button>
+                    <button 
+                      onClick={() => { 
+                        setEditingIdx(idx); 
+                        setForm({ 
+                          name: it.name,
+                          description: it.description,
+                          image: it.image,
+                          price: it.price,
+                          category: it.category || "",
+                          stock: it.stock || 100,
+                          _id: (it as any)._id,
+                          id: (it as any).id,
+                        }); 
+                      }} 
+                      className="px-3 py-1 border rounded hover:bg-gray-50"
+                    >
+                      Edit
+                    </button>
+                    <button 
+                      onClick={() => {
+                        if (confirm(`Are you sure you want to delete "${it.name}"?`)) {
+                          remove(idx);
+                        }
+                      }} 
+                      className="px-3 py-1 border rounded text-red-600 hover:bg-red-50"
+                    >
+                      Delete
+                    </button>
                   </div>
                 </div>
               ))}
@@ -200,5 +196,3 @@ export default function ManageExperiencesPage() {
     </main>
   );
 }
-
-
